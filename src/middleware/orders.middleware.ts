@@ -6,7 +6,6 @@ import { Request, Response, NextFunction } from 'express';
 export class OrderMiddleware implements NestMiddleware {
     use(req: Request, res: Response, next: NextFunction) {
         console.log('Request...');
-        console.log({ req, res })
         next();
     }
 }
