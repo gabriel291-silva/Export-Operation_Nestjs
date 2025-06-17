@@ -17,6 +17,7 @@ export class OrderService {
             'X-VTEX-API-AppToken': this.configService.get<string>('VTEX_APP_TOKEN'),
         };
     }
+
     async getProductsFromVtex(): Promise<any[]> {
         try {
             const { data } = await firstValueFrom(this.httpService.get(this.baseUrlSeller, { headers: this.headers }));
@@ -27,7 +28,7 @@ export class OrderService {
                 orders.map(async (order: any) => {
                     try {
                         const orderDetails = await this.getOrderDetails(order.orderId);
-                        return this.mapItems(orderDetails.items, order);
+                        return await this.mapItems(orderDetails.items, order);
                     } catch (err) {
                         this.logger.warn(`Erro ao buscar detalhes do pedido ${order.orderId}: ${err}`);
                         return [];
@@ -50,25 +51,40 @@ export class OrderService {
         return data;
     }
 
-    private mapItems(items: any[], order: any): any[] {
-        return items.map((item) => ({
-            refId: item?.refId,
-            skuName: item?.name,
-            quantity: item?.quantity ? item.quantity * item.unitMultiplier : 0,
-            unitOfMeasurement: item.unitOfMeasurement === 'uni' ? 'EA' : item.unitOfMeasurement,
-            unitMultiplier: item?.measurementUnit,
-            sellingPrice: item?.sellingPrice ? item.sellingPrice / 100 : '',
-            productNotes: this.getAttachmentValue(item?.attachments, 'Nota')?.Nota,
-            productType: this.getAttachmentValue(item?.attachments, 'ProductType'),
-            orderFinalPrice: order?.value ? order.value / 100 : 0,
-            startTimeWindow: order?.ShippingEstimatedDateMax,
-            paymentSystemName: this.hasAppId(item?.customData, 'commercehub') ? 'CC' : 'EBT',
-            clienteName: order?.clientProfileData?.firstName,
-            clienteLastName: order?.clientProfileData?.lastName,
-            phone: order?.clientProfileData?.phone,
-            orderNumber: order?.orderId,
-            orderNote: order?.openTextField,
-        }));
+    private async mapItems(items: any[], order: any): Promise<any[]> {
+        return Promise.all(
+            items.map(async (item) => {
+                const productEspecifications = await this.getProductEspecifications(item?.productId)
+                console.log({ productEspecifications })
+                return (
+                    {
+                        productEspecification: productEspecifications,
+                        refId: item?.refId,
+                        skuName: item?.name,
+                        quantity: item?.quantity ? item.quantity * item.unitMultiplier : 0,
+                        unitOfMeasurement: item.unitOfMeasurement === 'uni' ? 'EA' : item.unitOfMeasurement,
+                        unitMultiplier: item?.measurementUnit,
+                        sellingPrice: item?.sellingPrice ? item.sellingPrice / 100 : '',
+                        productNotes: this.getAttachmentValue(item?.attachments, 'Nota')?.Nota,
+                        productType: this.getAttachmentValue(item?.attachments, 'ProductType'),
+                        orderFinalPrice: order?.value ? order.value / 100 : 0,
+                        startTimeWindow: order?.ShippingEstimatedDateMax,
+                        paymentSystemName: this.hasAppId(item?.customData, 'commercehub') ? 'CC' : 'EBT',
+                        clienteName: order?.clientProfileData?.firstName,
+                        clienteLastName: order?.clientProfileData?.lastName,
+                        phone: order?.clientProfileData?.phone,
+                        orderNumber: order?.orderId,
+                        orderNote: order?.openTextField,
+                    }
+                )
+            })
+        )
+
+    }
+
+    private async getProductEspecifications(productId: string): Promise<any> {
+        const { data } = await firstValueFrom(this.httpService.get(`https://farewayqa.myvtex.com/api/catalog_system/pvt/products/${productId}/specification`, { headers: this.headers }));
+        return data
     }
 
     private getAttachmentValue(attachments: any[], name: string): any {
@@ -79,6 +95,7 @@ export class OrderService {
     private hasAppId(customData: any, id: string): boolean {
         return customData?.customApps?.some((app: any) => app.id === id) ?? false;
     }
+
 
     getOrders(): string {
         return 'todos os orders';
