@@ -2,12 +2,13 @@ import { HttpService } from '@nestjs/axios';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { firstValueFrom } from 'rxjs';
+import getAttachmentByName from 'src/util/getAttachmentByName';
+import { formatDateUS, hasAppId } from 'src/util/hasAppId';
 
 @Injectable()
 export class OrderService {
     private readonly logger = new Logger(OrderService.name);
-    private readonly baseUrlSeller = 'https://farewayqa1551.myvtex.com/api/oms/pvt/orders?f_status=ready-for-handling';
-    private readonly baseUrl = 'https://farewayqa.myvtex.com/api/oms/pvt/orders';
+    private readonly baseUrl = '';
 
     constructor(private readonly httpService: HttpService, private readonly configService: ConfigService,) { }
 
@@ -17,87 +18,93 @@ export class OrderService {
             'X-VTEX-API-AppToken': this.configService.get<string>('VTEX_APP_TOKEN'),
         };
     }
-
-    async getProductsFromVtex(): Promise<any[]> {
-        try {
-            const { data } = await firstValueFrom(this.httpService.get(this.baseUrlSeller, { headers: this.headers }));
-
-            const orders = data?.list || [];
-
-            const allItems = await Promise.all(
-                orders.map(async (order: any) => {
-                    try {
-                        const orderDetails = await this.getOrderDetails(order.orderId);
-                        return await this.mapItems(orderDetails.items, order);
-                    } catch (err) {
-                        this.logger.warn(`Erro ao buscar detalhes do pedido ${order.orderId}: ${err}`);
-                        return [];
-                    }
-                }),
-            );
-
-            return allItems.flat();
-        } catch (error) {
-            this.logger.error('Erro ao buscar pedidos da VTEX', error);
-            throw error;
-        }
+    private get urlBase() {
+        return this.configService.get<string>('VTEX_ADMIN_MAIN_URL')
     }
 
-    private async getOrderDetails(orderId: string): Promise<any> {
-        const { data } = await firstValueFrom(
-            this.httpService.get(`${this.baseUrl}/${orderId.replace("SLR-", "")}`, { headers: this.headers }),
-        );
-        console.log({ orderID: orderId.replace("SLR-", ""), customData: data, })
-        return data;
-    }
+    async getProductsFromVtex(seller: string) {
+        const response = await this.getOrderOperations(seller)
+        if (!seller) return "seller não identificado";
+        const allProducts62: any[] = []
+        const allProducts54: any[] = []
+        await Promise.all(
+            response.map(async (order) => {
+                try {
+                    const {
+                        items,
+                        phone,
+                        fistName,
+                        lastName,
+                        customData,
+                        value,
+                        openTextField,
+                        orderId,
+                        ShippingEstimatedDateMax
+                    } = await this.getOrderCompleted(order?.orderId)
 
-    private async mapItems(items: any[], order: any): Promise<any[]> {
-        return Promise.all(
-            items.map(async (item) => {
-                const productEspecifications = await this.getProductEspecifications(item?.productId)
-                console.log({ productEspecifications })
-                return (
-                    {
-                        productEspecification: productEspecifications,
+                    const listProducts = items?.map((item: any) => ({
                         refId: item?.refId,
                         skuName: item?.name,
                         quantity: item?.quantity ? item.quantity * item.unitMultiplier : 0,
                         unitOfMeasurement: item.unitOfMeasurement === 'uni' ? 'EA' : item.unitOfMeasurement,
                         unitMultiplier: item?.measurementUnit,
                         sellingPrice: item?.sellingPrice ? item.sellingPrice / 100 : '',
-                        productNotes: this.getAttachmentValue(item?.attachments, 'Nota')?.Nota,
-                        productType: this.getAttachmentValue(item?.attachments, 'ProductType'),
-                        orderFinalPrice: order?.value ? order.value / 100 : 0,
-                        startTimeWindow: order?.ShippingEstimatedDateMax,
-                        paymentSystemName: this.hasAppId(item?.customData, 'commercehub') ? 'CC' : 'EBT',
-                        clienteName: order?.clientProfileData?.firstName,
-                        clienteLastName: order?.clientProfileData?.lastName,
-                        phone: order?.clientProfileData?.phone,
-                        orderNumber: order?.orderId,
-                        orderNote: order?.openTextField,
-                    }
-                )
+                        productNotes: getAttachmentByName(item?.attachments, 'Nota')?.Nota,
+                        productType: getAttachmentByName(item?.attachments, 'ProductType')?.value,
+                        orderFinalPrice: value ? value / 100 : 0,
+                        startTimeWindow: ShippingEstimatedDateMax ? formatDateUS(ShippingEstimatedDateMax) : "",
+                        paymentSystemName: hasAppId(customData, 'commercehub') ? 'CC' : 'EBT',
+                        clienteName: fistName,
+                        clienteLastName: lastName,
+                        phone: phone,
+                        orderNumber: orderId,
+                        orderNote: openTextField,
+                    }))
+                    const produtos62 = listProducts.filter(item => item.productType === '62');
+                    const produtos54 = listProducts.filter(item => item.productType === '54');
+
+                    allProducts62.push(...produtos62)
+                    allProducts54.push(...produtos54)
+
+                } catch (error) {
+                    console.log("algo deu errado aqui", error)
+                }
+
+
             })
+
         )
 
+
+        return { allProducts62, allProducts54 }
+    }
+    private async getOrderOperations(seller: string) {
+        try {
+            const { data } = await firstValueFrom(this.httpService.get(`https://${seller}.myvtex.com/api/oms/pvt/orders?f_status=ready-for-handling`, { headers: this.headers }));
+            return data?.list ?? []
+        } catch (error) {
+
+        }
     }
 
-    private async getProductEspecifications(productId: string): Promise<any> {
-        const { data } = await firstValueFrom(this.httpService.get(`https://farewayqa.myvtex.com/api/catalog_system/pvt/products/${productId}/specification`, { headers: this.headers }));
-        return data
+    private async getOrderCompleted(orderId) {
+        const { data } = await firstValueFrom(
+            this.httpService.get(`${this.urlBase}/${orderId.replace("SLR-", "")}`, { headers: this.headers }),
+        );
+
+        return {
+            value: data?.value,
+            items: data?.items ?? [],
+            phone: data.clientProfileData.phone,
+            fistName: data.clientProfileData.firstName,
+            lastName: data.clientProfileData.lastName,
+            customData: data.customData,
+            orderId: data?.orderId,
+            openTextField: data?.openTextField,
+            ShippingEstimatedDateMax: data?.ShippingEstimatedDateMax
+        }
     }
 
-    private getAttachmentValue(attachments: any[], name: string): any {
-        const attachment = attachments?.find((a) => a.name === name);
-        return attachment?.content?.Nota || attachment?.content?.value || null;
-    }
-
-    private hasAppId(customData: any, id: string): boolean {
-        return customData?.customApps?.some((app: any) => app.id === id) ?? false;
-    }
 
 
-    getOrders(): string {
-        return 'todos os orders';
-    }
 }

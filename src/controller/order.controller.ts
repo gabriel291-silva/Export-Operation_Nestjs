@@ -1,12 +1,14 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, Param } from '@nestjs/common';
 import { OrderService } from 'src/service/order.service';
 
-@Controller('order')
+@Controller('orders')
 export class OrderController {
     constructor(private readonly orderService: OrderService) { }
 
-    @Get()
-    getOrders(): Promise<any> {
-        return this.orderService.getProductsFromVtex();
+    @Get(":seller")
+    getOrders(
+        @Param('seller') seller: string,
+    ): Promise<any> {
+        return this.orderService.getProductsFromVtex(seller);
     }
 }
