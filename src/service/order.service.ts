@@ -45,22 +45,22 @@ export class OrderService {
                     } = await this.getOrderCompleted(order?.orderId)
 
                     const listProducts = items?.map((item: any) => ({
-                        refId: item?.refId,
-                        skuName: item?.name,
+                        refId: item?.refId ? item?.refId : "",
+                        skuName: item?.name ? item?.name : "",
                         quantity: item?.quantity ? item.quantity * item.unitMultiplier : 0,
                         unitOfMeasurement: item.unitOfMeasurement === 'uni' ? 'EA' : item.unitOfMeasurement,
-                        unitMultiplier: item?.measurementUnit,
+                        unitMultiplier: item?.measurementUnit ? item?.measurementUnit : "",
                         sellingPrice: item?.sellingPrice ? item.sellingPrice / 100 : '',
                         productNotes: getAttachmentByName(item?.attachments, 'Nota')?.Nota,
                         productType: getAttachmentByName(item?.attachments, 'ProductType')?.value,
                         orderFinalPrice: value ? value / 100 : 0,
                         startTimeWindow: ShippingEstimatedDateMax ? formatDateUS(ShippingEstimatedDateMax) : "",
                         paymentSystemName: hasAppId(customData, 'commercehub') ? 'CC' : 'EBT',
-                        clienteName: fistName,
-                        clienteLastName: lastName,
-                        phone: phone,
-                        orderNumber: orderId,
-                        orderNote: openTextField,
+                        clienteName: fistName ? fistName : "",
+                        clienteLastName: lastName ? lastName : "",
+                        phone: phone ? phone : "",
+                        orderNumber: orderId ? orderId : "",
+                        orderNote: openTextField ? openTextField : "",
                     }))
                     const produtos62 = listProducts.filter(item => item.productType === '62');
                     const produtos54 = listProducts.filter(item => item.productType === '54');
