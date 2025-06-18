@@ -8,8 +8,6 @@ import { formatDateUS, hasAppId } from 'src/util/hasAppId';
 @Injectable()
 export class OrderService {
     private readonly logger = new Logger(OrderService.name);
-    private readonly baseUrl = '';
-
     constructor(private readonly httpService: HttpService, private readonly configService: ConfigService,) { }
 
     private get headers() {
@@ -18,12 +16,16 @@ export class OrderService {
             'X-VTEX-API-AppToken': this.configService.get<string>('VTEX_APP_TOKEN'),
         };
     }
+
     private get urlBase() {
         return this.configService.get<string>('VTEX_ADMIN_MAIN_URL')
     }
 
-    async getProductsFromVtex(seller: string) {
-        const response = await this.getOrderOperations(seller)
+    async getProductsFromVtex(seller?: string, VtexIdclientAutCookie?: string) {
+        const sellerheader = {
+            VtexIdclientAutCookie: VtexIdclientAutCookie,
+        }
+        const response = await this.getOrderOperations(seller, sellerheader)
         if (!seller) return "seller não identificado";
         const allProducts62: any[] = []
         const allProducts54: any[] = []
@@ -74,16 +76,38 @@ export class OrderService {
             })
 
         )
-
+        console.log({ allProducts62: allProducts62.length })
+        console.log({ allProducts54: allProducts54.length })
 
         return { allProducts62, allProducts54 }
     }
-    private async getOrderOperations(seller: string) {
-        try {
-            const { data } = await firstValueFrom(this.httpService.get(`https://${seller}.myvtex.com/api/oms/pvt/orders?f_status=ready-for-handling`, { headers: this.headers }));
-            return data?.list ?? []
-        } catch (error) {
+    private async getOrderOperations(seller?: string, sellerheader?: any): Promise<any[]> {
+        const list: any[] = [];
+        let page = 1;
+        let totalPages = 1; // será atualizado após a primeira requisição
 
+        try {
+            while (page <= totalPages) {
+                const { data } = await firstValueFrom(
+                    this.httpService.get(
+                        `https://${seller}.myvtex.com/api/oms/pvt/orders?f_status=ready-for-handling&page=${page}`,
+                        { headers: sellerheader }
+                    )
+                );
+
+                const items = data?.list ?? [];
+                list.push(...items);
+
+                // Atualiza totalPages com base na resposta
+                totalPages = data?.paging?.pages || 1;
+
+                page++;
+            }
+
+            return list;
+        } catch (error) {
+            this.logger.error(`Erro ao buscar operações do seller ${seller}`, error);
+            throw error;
         }
     }
 
