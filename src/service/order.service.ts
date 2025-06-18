@@ -90,7 +90,7 @@ export class OrderService {
             while (page <= totalPages) {
                 const { data } = await firstValueFrom(
                     this.httpService.get(
-                        `https://${seller}.myvtex.com/api/oms/pvt/orders?f_status=ready-for-handling&page=${page}`,
+                        `https://${seller}.myvtex.com/api/oms/pvt/orders?f_status=ready-for-handling&f_shippingEstimate=7.days&page=${page}`,
                         { headers: sellerheader }
                     )
                 );
