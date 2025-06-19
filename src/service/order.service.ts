@@ -43,26 +43,35 @@ export class OrderService {
                         orderId,
                         ShippingEstimatedDateMax
                     } = await this.getOrderCompleted(order?.orderId)
-
-                    const listProducts = items?.map((item: any) => ({
-                        refId: item?.refId ? item?.refId : "",
-                        skuName: item?.name ? item?.name : "",
-                        quantity: item?.quantity ? item.quantity * item.unitMultiplier : 0,
-                        unitOfMeasurement: item.unitOfMeasurement === 'uni' ? 'EA' : item.unitOfMeasurement,
-                        unitMultiplier: item?.measurementUnit ? item?.measurementUnit : "",
-                        sellingPrice: item?.sellingPrice ? item.sellingPrice / 100 : '',
-                        productNotes: getAttachmentByName(item?.attachments, 'Nota')?.Nota,
-                        productType: getAttachmentByName(item?.attachments, 'ProductType')?.value,
-                        orderFinalPrice: value ? value / 100 : 0,
-                        startTimeWindow: ShippingEstimatedDateMax ? formatDateUS(ShippingEstimatedDateMax) : "",
-                        paymentSystemName: hasAppId(customData, 'commercehub') ? 'CC' : 'EBT',
-                        clienteName: fistName ? fistName : "",
-                        clienteLastName: lastName ? lastName : "",
-                        phone: phone ? phone : "",
-                        orderNumber: orderId ? orderId : "",
-                        orderNote: openTextField ? openTextField : "",
-                    }))
+                    console.log({
+                        ShippingEstimatedDateMax
+                    })
+                    const listProducts = await Promise.all(
+                        items?.map(async (item: any) => {
+                            const especification = await this.getProductEspecification(item.id)
+                            console.log({ especification })
+                            return ({
+                                refId: item?.refId ? item?.refId : "",
+                                skuName: item?.name ? item?.name : "",
+                                quantity: item?.quantity ? item.quantity * item.unitMultiplier : 0,
+                                unitOfMeasurement: item?.measurementUnit === "un" ? (especification.length != 0 ? especification[0].Value[0] : 'un') : "EA",
+                                unitMultiplier: item?.unitMultiplier ? item?.unitMultiplier : "",
+                                sellingPrice: item?.sellingPrice ? item.sellingPrice / 100 : '',
+                                productNotes: getAttachmentByName(item?.attachments, 'Nota')?.Nota,
+                                productType: getAttachmentByName(item?.attachments, 'ProductType')?.value,
+                                orderFinalPrice: value ? value / 100 : 0,
+                                startTimeWindow: ShippingEstimatedDateMax ? formatDateUS(ShippingEstimatedDateMax) : "",
+                                paymentSystemName: hasAppId(customData, 'commercehub') ? 'CC' : 'EBT',
+                                clienteName: fistName ? fistName : "",
+                                clienteLastName: lastName ? lastName : "",
+                                phone: phone ? phone : "",
+                                orderNumber: orderId ? orderId : "",
+                                orderNote: openTextField ? openTextField : "",
+                            })
+                        })
+                    )
                     const produtos62 = listProducts.filter(item => item.productType === '62');
+
                     const produtos54 = listProducts.filter(item => item.productType === '54');
 
                     allProducts62.push(...produtos62)
@@ -81,6 +90,7 @@ export class OrderService {
 
         return { allProducts62, allProducts54 }
     }
+
     private async getOrderOperations(seller?: string, sellerheader?: any): Promise<any[]> {
         const list: any[] = [];
         let page = 1;
@@ -113,9 +123,8 @@ export class OrderService {
 
     private async getOrderCompleted(orderId) {
         const { data } = await firstValueFrom(
-            this.httpService.get(`${this.urlBase}/${orderId.replace("SLR-", "")}`, { headers: this.headers }),
+            this.httpService.get(`${this.urlBase}/api/oms/pvt/orders/${orderId.replace("SLR-", "")}?an=farewayqa`, { headers: this.headers }),
         );
-
         return {
             value: data?.value,
             items: data?.items ?? [],
@@ -125,8 +134,24 @@ export class OrderService {
             customData: data.customData,
             orderId: data?.orderId,
             openTextField: data?.openTextField,
-            ShippingEstimatedDateMax: data?.ShippingEstimatedDateMax
+            ShippingEstimatedDateMax: data?.shippingData.logisticsInfo[0].deliveryWindow.startDateUtc
         }
+    }
+
+    private async getProductEspecification(productId) {
+        const { data } = await firstValueFrom(
+            this.httpService.get(`${this.urlBase}/api/catalog_system/pvt/products/${productId}/specification`, { headers: this.headers }),
+        );
+
+        const responseAmount = data?.filter((item) => item.Name === "Amount")
+        const responseSizeDescription = data?.filter((item) => item.Name === "Size description")
+
+
+        if (responseAmount) return responseAmount
+        if (responseSizeDescription) return responseSizeDescription
+
+        return null
+
     }
 
 
