@@ -123,7 +123,7 @@ export class OrderService {
 
     private async getOrderCompleted(orderId) {
         const { data } = await firstValueFrom(
-            this.httpService.get(`${this.urlBase}/api/oms/pvt/orders/${orderId.replace("SLR-", "")}?an=farewayqa`, { headers: this.headers }),
+            this.httpService.get(`${this.urlBase}/api/oms/pvt/orders/${orderId.replace("SLR-", "")}?an=yourStore`, { headers: this.headers }),
         );
         return {
             value: data?.value,
